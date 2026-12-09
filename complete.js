@@ -7,7 +7,8 @@
 //       当たりの払い出しを全部足してから判定するので、
 //       94,500発で1500当たり(+1400) → 95,900発でコンプリート。
 //       RUSHが途切れていてもOK（最低点からの通算）。
-//       残り5,000発（最低点から+90,000発）を超えると画面上部に「コンプリートまで あと○発」を出す。
+//       残り10,000発（最低点から+85,000発）を超えると画面上部に「コンプリートまで あと○発」を出す。
+//       発動画面の「コンプリートを無視して続ける」を押すと、その台はリセットまでコンプリートなしで続けられる（2026-12-09 オーナー指示）。
 //       日またぎ（営業日が変わる）機種は、実機どおり新しい日の開始で Complete.reset()（最低点を取り直す）。
 //
 // 組み込み方（各機種）：
@@ -21,8 +22,8 @@
 // ============================================================
 
 const COMPLETE_TARGET = 95000;
-// 実機と同じく、到達が近づいたら画面に予告を出す（残り5,000発から）
-const COMPLETE_NOTICE_AT = 90000;
+// 実機と同じく、到達が近づいたら画面に予告を出す（残り10,000発から）
+const COMPLETE_NOTICE_AT = 85000;
 // コンプリートを決めた当たりの払い出しは「1500当たり（実質1,400発）」が上限（2026-12-04 オーナー指示）
 // 例：94,000発で3000当たり(+2,800) → 95,400発で止める。93,000発で3000当たり → 95,000発で止める
 const COMPLETE_BONUS_CAP = 1400;
@@ -97,6 +98,8 @@ const Complete = (() => {
 .cp-btn{margin-top:8px;font-size:20px;font-weight:900;padding:14px 32px;border-radius:40px;
   border:2px solid rgba(255,255,255,.8);background:#111;color:#fff;cursor:pointer;
   box-shadow:0 0 16px rgba(160,120,255,.6);}
+.cp-btn-sub{margin-top:0;font-size:15px;padding:10px 22px;border:1px solid rgba(255,255,255,.45);
+  background:transparent;color:#ccc;box-shadow:none;}
 @keyframes cp-flow{0%{background-position:0% 50%}100%{background-position:100% 50%}}
 @keyframes cp-flash{0%{opacity:1}100%{opacity:0}}
 @keyframes cp-pop{0%{transform:scale(3);opacity:0}100%{transform:scale(1);opacity:1}}
@@ -124,8 +127,11 @@ const Complete = (() => {
       <div class="cp-sub">最低点から</div>
       <div class="cp-balls">＋${gained.toLocaleString()}発</div>
       <div class="cp-msg">おめでとうございます！<br>95,000発を出し切りました。本日の遊技は終了です。</div>
-      <button class="cp-btn" type="button">${onResult ? '結果を見る' : '最初からやり直す'}</button>`;
-    overlay.querySelector('.cp-btn').addEventListener('click', onResult ? toResult : restart);
+      <button class="cp-btn" type="button">${onResult ? '結果を見る' : '最初からやり直す'}</button>
+      <button class="cp-btn cp-btn-sub" type="button">コンプリートを無視して続ける</button>`;
+    const btns = overlay.querySelectorAll('.cp-btn');
+    btns[0].addEventListener('click', onResult ? toResult : restart);
+    btns[1].addEventListener('click', ignoreAndContinue);
     // 下の画面を触れないようにする
     ['click', 'pointerdown', 'touchstart', 'keydown'].forEach(ev =>
       overlay.addEventListener(ev, e => { if (!e.target.closest('.cp-btn')) e.stopPropagation(); }));
@@ -169,6 +175,14 @@ const Complete = (() => {
     onResult();
   }
 
+  // コンプリートを無視して、そのまま打ち続ける（リセットするまで再発動しない）
+  let ignored = false;
+  function ignoreAndContinue() {
+    hide();
+    hideNotice();
+    ignored = true;
+  }
+
   function restart() {
     hide();
     tracker.reset();
@@ -178,7 +192,7 @@ const Complete = (() => {
   }
 
   function update() {
-    if (!getDiff) return;
+    if (!getDiff || ignored) return;
     let diff = getDiff();
     if (tracker.update(diff)) {
       hideNotice();
@@ -204,8 +218,9 @@ const Complete = (() => {
       update();
     },
     update,
-    reset() { hide(); hideNotice(); tracker.reset(); },
+    reset() { hide(); hideNotice(); tracker.reset(); ignored = false; },
     get completed() { return tracker.completed; },
+    get ignored() { return ignored; },
     tracker,
   };
 })();
